@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Nuvem OS</title>
+<style>
+:root{--bg:#f4f6f8;--fg:#17202a;--card:#fff;--ac:#0f766e;--w1:#0b3b53;--w2:#2a9d8f}
+.dark{--bg:#1b222b;--fg:#eef2f5;--card:#28323e}
+*{box-sizing:border-box;margin:0;font-family:system-ui,sans-serif}
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;background:linear-gradient(160deg,var(--w1),var(--w2));color:var(--fg)}
+button,input,textarea{font:inherit;color:inherit;border:0;background:var(--card);border-radius:10px;padding:10px}
+button{cursor:pointer}
+#desk{flex:1;position:relative;overflow:hidden;padding-top:env(safe-area-inset-top)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px}
+.app{background:none;padding:4px;font-size:12px;overflow-wrap:anywhere}
+.app b{display:block;font-size:32px;margin-bottom:4px}
+#desk>.grid .app{color:#fff}
+.win,.panel{position:absolute;background:var(--bg);display:flex;flex-direction:column}
+.win{inset:env(safe-area-inset-top) 0 0}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:var(--card)}
+.body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.panel{left:8px;right:8px;bottom:8px;max-height:80%;border-radius:16px;overflow:auto;padding:12px;gap:8px;box-shadow:0 8px 30px #0006;z-index:5}
+[hidden]{display:none!important}
+nav{display:flex;justify-content:center;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
+nav button{min-width:46px;font-size:20px}
+#clock{font-size:12px;margin-left:auto}
+textarea{flex:1;resize:none}
+.row{display:flex;gap:8px}.row>input{flex:1;min-width:0}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+</style>
+</head>
+<body>
+<main id="desk"><div class="grid" id="icons"></div><section class="panel" id="start" hidden></section></main>
+<nav>
+<button id="bStart" aria-label="Iniciar">◆</button>
+<button data-open="Arquivos" aria-label="Arquivos">📁</button>
+<button data-open="Navegador" aria-label="Navegador">🌐</button>
+<button data-open="Bloco de notas" aria-label="Bloco de notas">📝</button>
+<button id="clock" aria-label="Relógio"></button>
+</nav>
+<script>
+const $=s=>document.querySelector(s);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+let data={notes:{'Bem-vindo.txt':'Bem-vindo ao Nuvem OS!'},tasks:[],dark:false,wall:0};
+try{Object.assign(data,JSON.parse(localStorage.getItem('nuvemos'))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('nuvemos',JSON.stringify(data))}catch(e){}};
+const walls=[['#0b3b53','#2a9d8f'],['#2d1e5f','#c2577a'],['#16331f','#7aa95c']];
+function theme(){document.body.classList.toggle('dark',data.dark);const r=document.body.style;r.setProperty('--w1',walls[data.wall][0]);r.setProperty('--w2',walls[data.wall][1])}
+
+const apps={
+'Arquivos':['📁',b=>{
+  const names=Object.keys(data.notes);
+  if(!names.length)b.append('Nenhum arquivo. Crie um no Bloco de notas.');
+  names.forEach(n=>b.append(el('div',{className:'row'},
+    el('button',{textContent:'📄 '+n,style:'flex:1;text-align:left',onclick:()=>open('Bloco de notas',n)}),
+    el('button',{textContent:'🗑',ariaLabel:'Excluir',onclick:()=>{delete data.notes[n];save();open('Arquivos')}}))));
+}],
+'Bloco de notas':['📝',(b,file)=>{
+  const name=el('input',{value:file||'',placeholder:'Nome do arquivo'});
+  const text=el('textarea',{value:file?data.notes[file]:'',placeholder:'Escreva aqui'});
+  const ok=el('button',{textContent:'Salvar',onclick:()=>{const n=name.value.trim()||'Sem nome.txt';data.notes[n]=text.value;save();ok.textContent='Salvo'}});
+  text.oninput=name.oninput=()=>ok.textContent='Salvar';
+  b.append(name,text,ok);
+}],
+'Navegador':['🌐',b=>{
+  const url=el('input',{placeholder:'Pesquisar ou digitar endereço'});
+  const go=()=>{const v=url.value.trim();if(!v)return;window.open(/^https?:\/\//.test(v)?v:/^\S+\.\S+$/.test(v)?'https://'+v:'https://www.bing.com/search?q='+encodeURIComponent(v),'_blank','noopener')};
+  url.onkeydown=e=>{if(e.key==='Enter')go()};
+  b.append(url,el('button',{textContent:'Ir',onclick:go}));
+}],
+'Calculadora':['🧮',b=>{
+  const out=el('input',{readOnly:true,ariaLabel:'Resultado'});
+  const keys=el('div',{className:'keys'});
+  for(const k of ['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+','C'])
+    keys.append(el('button',{textContent:k,onclick:()=>{
+      if(k==='C')out.value='';
+      else if(k==='='){try{const r=Function('"use strict";return ('+out.value.replace(/(^|[^\d.])0+(?=\d)/g,'$1')+')')();out.value=Number.isFinite(r)?+r.toFixed(10):'Erro'}catch(e){out.value='Erro'}}
+      else out.value=(out.value==='Erro'?'':out.value)+k}}));
+  b.append(out,keys);
+}],
+'Tarefas':['✅',b=>{
+  const i=el('input',{placeholder:'Nova tarefa'});
+  b.append(el('div',{className:'row'},i,el('button',{textContent:'Adicionar',onclick:()=>{if(i.value.trim()){data.tasks.push(i.value.trim());save();open('Tarefas')}}})));
+  data.tasks.forEach((t,n)=>b.append(el('button',{textContent:'○ '+t,title:'Concluir',onclick:()=>{data.tasks.splice(n,1);save();open('Tarefas')}})));
+}],
+'Câmera':['📷',b=>{
+  const img=el('img',{style:'max-width:100%',alt:''});
+  b.append(el('input',{type:'file',accept:'image/*',capture:'environment',onchange:e=>{const f=e.target.files[0];if(f)img.src=URL.createObjectURL(f)}}),img);
+}],
+'Relógio':['🕒',b=>{
+  b.append(el('h2',{textContent:new Date().toLocaleString('pt-BR',{dateStyle:'full',timeStyle:'short'})}));
+}],
+'Configurações':['⚙️',b=>{
+  b.append(el('button',{textContent:'Alternar tema claro/escuro',onclick:()=>{data.dark=!data.dark;save();theme()}}),
+    el('button',{textContent:'Trocar papel de parede',onclick:()=>{data.wall=(data.wall+1)%walls.length;save();theme()}}),
+    el('button',{textContent:'Tela cheia',onclick:()=>document.documentElement.requestFullscreen?.()}));
+}]};
+
+function open(name,arg){
+  document.querySelector('.win')?.remove();$('#start').hidden=true;
+  const body=el('div',{className:'body'});
+  const win=el('section',{className:'win'},el('div',{className:'bar'},el('strong',{textContent:name}),
+    el('button',{textContent:'✕',ariaLabel:'Fechar',onclick:()=>win.remove()})),body);
+  $('#desk').insertBefore(win,$('#start'));
+  apps[name][1](body,arg);
+}
+const icon=n=>el('button',{className:'app',onclick:()=>open(n)},el('b',{textContent:apps[n][0]}),n);
+const grid=el('div',{className:'grid'});
+const search=el('input',{placeholder:'Pesquisar apps',oninput:()=>fill(search.value)});
+function fill(q=''){grid.replaceChildren(...Object.keys(apps).filter(n=>n.toLowerCase().includes(q.toLowerCase())).map(icon))}
+$('#start').append(search,grid);fill();
+$('#icons').append(...Object.keys(apps).map(icon));
+$('#bStart').onclick=()=>$('#start').hidden=!$('#start').hidden;
+document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>open(b.dataset.open));
+$('#clock').onclick=()=>open('Relógio');
+const tick=()=>$('#clock').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+tick();setInterval(tick,10000);theme();
+</script>
+</body>
+</html>
